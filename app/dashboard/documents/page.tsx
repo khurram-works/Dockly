@@ -103,6 +103,8 @@ const allowedExtensions = [
   "png",
 ];
 
+
+
 export default function DocumentsPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -113,6 +115,7 @@ export default function DocumentsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
+  
 
   const updateQueryParams = (updates: Record<string, string>) => {
     const params = new URLSearchParams(searchParams);
@@ -164,9 +167,9 @@ export default function DocumentsPage() {
     }
   };
 
-  const pollDocumentStatus = async (currentPage: number, maxAttempts = 5) => {
+  const pollDocumentStatus = async (currentPage: number, maxAttempts = 10) => {
     let attempts = 0;
-    const interval = 5000;
+    const interval = 10000;
 
     const checkStatus = async () => {
       try {
@@ -231,28 +234,15 @@ export default function DocumentsPage() {
   const reprocess_Doc = async (documentId: string) => {
     try {
       const response = await reprocessDoc(documentId);
-      console.log(response);
+ 
 
       if (response.success) {
         toast.success(response.message);
-        const currentPage = page;
-
-        setTimeout(async () => {
-          try {
-            const data = await getDocuments(currentPage);
-            setDocuments(data.documents);
-            setPagination(data.pagination);
-          } catch (fetchError) {
-            console.error(
-              "Failed to refresh documents after delay:",
-              fetchError,
-            );
-            toast.error("Failed to refresh document list.");
-          }
-        }, 10000);
       } else {
         toast.error(response.message || "Something went wrong");
       }
+
+      pollDocumentStatus(page)
     } catch (err) {
       console.error("Error triggering reprocessing:", err);
       toast.error("An unexpected error occurred.");
@@ -318,6 +308,8 @@ export default function DocumentsPage() {
   const pages = Array.from({ length: totalPages }, (_, index) => index + 1);
   const start = (page - 1) * limit + 1;
   const end = Math.min(page * limit, totalDocs);
+
+  
 
   return (
     <>
@@ -488,6 +480,7 @@ export default function DocumentsPage() {
                     {documents.map((doc) => {
                       const status = statusConfig[doc.status];
                       const isProcessing = doc.status === "PROCESSING";
+                      const fileType = getFileIcon(doc.filename);
                       return (
                         <tr
                           key={doc.id}
@@ -498,9 +491,9 @@ export default function DocumentsPage() {
                           <td className="p-4 font-medium text-on-background">
                             <div className="flex items-center gap-3">
                               <span
-                                className={`material-symbols-outlined text-[20px] ${isProcessing ? "text-outline" : "text-error"}`}
+                                className={`material-symbols-outlined text-[20px] ${isProcessing ? "text-outline" : fileType.color}`}
                               >
-                                picture_as_pdf
+                                {fileType.icon}
                               </span>
                               {doc.filename}
                             </div>
@@ -598,6 +591,7 @@ export default function DocumentsPage() {
               <div className="md:hidden flex flex-col divide-y divide-outline-variant/30">
                 {documents.map((doc) => {
                   const status = statusConfig[doc.status];
+                  const fileType = getFileIcon(doc.filename);
                   return (
                     <div
                       key={doc.id}
@@ -609,9 +603,9 @@ export default function DocumentsPage() {
                         <div className="flex items-center gap-2 font-medium text-on-background">
                           <span
                             className={`material-symbols-outlined text-[20px] 
-                          ${doc.status === "PROCESSING" ? "text-outline" : "text-error"}`}
+                          ${doc.status === "PROCESSING" ? "text-outline" : fileType.color}`}
                           >
-                            {getFileIcon(doc.filename)}
+                            {fileType.icon}
                           </span>
                           {doc.filename}
                         </div>
