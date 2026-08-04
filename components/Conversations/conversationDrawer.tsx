@@ -24,7 +24,11 @@ import {
 import { timeAgo } from "@/helper/timeAgo";
 import { useSearchParams, useRouter } from "next/navigation";
 import { conversationDetail } from "@/api/auth";
-import { ConversationDetail, Message, Source } from "@/types/conversation";
+import {
+  ConversationDetail,
+  Message,
+  SourceReference,
+} from "@/types/conversation";
 
 export function ConversationDrawer() {
   const searchParams = useSearchParams();
@@ -32,7 +36,9 @@ export function ConversationDrawer() {
 
   const selectedConversationId = searchParams.get("conversation");
 
-  const [conversation, setConversation] = useState<ConversationDetail | null>(null);
+  const [conversation, setConversation] = useState<ConversationDetail | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
 
   const isResolved = conversation?.isResolved ?? false;
@@ -70,8 +76,6 @@ export function ConversationDrawer() {
       direction="right"
     >
       <DrawerContent className="border-none outline-none [&]:border-0 flex flex-col">
-
-  
         <DrawerHeader className="border-b px-5 py-4 flex flex-row items-center bg-white justify-between text-left shrink-0">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -107,13 +111,11 @@ export function ConversationDrawer() {
           </Button>
         </DrawerHeader>
 
-
         {loading && (
           <div className="flex-1 flex items-center justify-center bg-surface">
             <Loader2 className="w-5 h-5 animate-spin text-secondary" />
           </div>
         )}
-
 
         {!loading && conversation && (
           <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4 bg-surface">
@@ -124,16 +126,15 @@ export function ConversationDrawer() {
                   key={msg.id}
                   className={`flex items-end gap-2 ${isUser ? "justify-end" : "justify-start"}`}
                 >
-  
                   {!isUser && (
                     <div className="w-7 h-7 rounded-full bg-secondary/10 border border-secondary/20 flex items-center justify-center shrink-0 mb-5">
                       <Bot className="w-3.5 h-3.5 text-secondary" />
                     </div>
                   )}
 
-                  <div className={`flex flex-col max-w-[78%] ${isUser ? "items-end" : "items-start"}`}>
-
-
+                  <div
+                    className={`flex flex-col max-w-[78%] ${isUser ? "items-end" : "items-start"}`}
+                  >
                     <div
                       className={
                         isUser
@@ -144,50 +145,68 @@ export function ConversationDrawer() {
                       {msg.content}
                     </div>
 
-
-                    <p className={`text-[10px] text-on-surface-variant mt-1 ${isUser ? "mr-1" : "ml-1"}`}>
+                    <p
+                      className={`text-[10px] text-on-surface-variant mt-1 ${isUser ? "mr-1" : "ml-1"}`}
+                    >
                       {isUser ? "Customer" : "AI"} · {timeAgo(msg.createdAt)}
                     </p>
 
-
                     {!isUser && msg.sources?.length > 0 && (
                       <div className="mt-2 flex flex-col gap-1.5 w-full">
-                        {msg.sources.map((source: Source, si: number) => {
-                          const isPdf = source.filename.endsWith(".pdf");
-                          const pages = source.pages
-                            .sort((a, b) => a - b)
-                            .join(", ");
-                          return (
-                            <div
-                              key={si}
-                              className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${
-                                isPdf
-                                  ? "bg-rose-50 border-rose-100"
-                                  : "bg-emerald-50 border-emerald-100"
-                              }`}
-                            >
-                              <FileText
-                                className={`w-3.5 h-3.5 shrink-0 ${
-                                  isPdf ? "text-rose-500" : "text-emerald-600"
+                        {msg.sources.map(
+                          (source: SourceReference, si: number) => {
+                            const isPdf = source.filename
+                              .toLowerCase()
+                              .endsWith(".pdf");
+
+                            const displayPages = Array.isArray(source.pages)
+                              ? source.pages
+                              : Array.isArray(source.pageNumbers)
+                                ? source.pageNumbers
+                                : [];
+
+                            // Create a copy before sorting.
+                            // This avoids changing the original source array.
+                            const sortedPages = [...displayPages].sort(
+                              (a, b) => a - b,
+                            );
+
+                            const pagesLabel =
+                              sortedPages.length > 1
+                                ? `Pages ${sortedPages.join(", ")}`
+                                : `Page ${sortedPages[0] ?? "—"}`;
+
+                            return (
+                              <div
+                                key={si}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${
+                                  isPdf
+                                    ? "bg-rose-50 border-rose-100"
+                                    : "bg-emerald-50 border-emerald-100"
                                 }`}
-                              />
-                              <div className="min-w-0">
-                                <p className="text-[11px] font-medium text-on-background truncate">
-                                  {source.filename}
-                                </p>
-                                <p className="text-[10px] text-on-surface-variant">
-                                  {source.pages.length > 1
-                                    ? `Pages ${pages}`
-                                    : `Page ${pages}`}
-                                </p>
+                              >
+                                <FileText
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    isPdf ? "text-rose-500" : "text-emerald-600"
+                                  }`}
+                                />
+
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-medium text-on-background truncate">
+                                    {source.filename}
+                                  </p>
+
+                                  <p className="text-[10px] text-on-surface-variant">
+                                    {pagesLabel}
+                                  </p>
+                                </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          },
+                        )}
                       </div>
                     )}
                   </div>
-
 
                   {isUser && (
                     <div className="w-7 h-7 rounded-full bg-surface-container-low border border-surface-container-high flex items-center justify-center shrink-0 mb-5">
@@ -208,7 +227,6 @@ export function ConversationDrawer() {
           </div>
         )}
 
-
         <DrawerFooter className="border-t px-4 py-3 bg-white shrink-0">
           <div className="flex gap-2 justify-end">
             <Button
@@ -228,7 +246,6 @@ export function ConversationDrawer() {
             </Button>
           </div>
         </DrawerFooter>
-
       </DrawerContent>
     </Drawer>
   );

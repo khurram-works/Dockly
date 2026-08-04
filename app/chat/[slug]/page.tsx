@@ -13,15 +13,27 @@ interface Chat {
   slug: string;
 }
 
+interface RawSource {
+  documentId: string;
+  filename: string;
+  pageNumbers?: number[];
+  pageNumber?: number;
+}
+
+interface SourceReference {
+  documentId: string;
+  filename: string;
+  pages: number[];
+}
+
+type MessageRole = "user" | "assistant";
+
 interface Message {
   id: string;
-  role: string;
+  role: MessageRole;
   content: string;
   isStreaming?: boolean;
-  sources?: {
-    filename: string;
-    pageNumber: number;
-  }[];
+  sources?: SourceReference[];
 }
 
 export default function Chatbot({
@@ -44,18 +56,37 @@ export default function Chatbot({
     return str[0].toUpperCase() + str.slice(1);
   };
 
+  const normalizeSources = (sources: RawSource[] = []): SourceReference[] => {
+    return sources.map((source) => ({
+      documentId: source.documentId,
+      filename: source.filename,
+      pages: Array.isArray(source.pageNumbers)
+        ? source.pageNumbers
+        : source.pageNumber !== undefined
+          ? [source.pageNumber]
+          : [],
+    }));
+  };
 
   const fetchDocs = async (slug: string) => {
     try {
       setIsLoading(true);
+      setNotFound("");
+      setBotInfo(null);
+
       const data = await comp_chatbot_info(slug);
+
       if (!data?.success) {
         setNotFound(data?.message || "Chatbot not found");
-      } else {
-        setBotInfo(data);
+        return;
       }
-    } catch (err: any) {
-      setNotFound(err.message || "An unexpected error occurred");
+
+      setBotInfo(data);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : "An unexpected error occurred";
+
+      setNotFound(message);
     } finally {
       setIsLoading(false);
     }
@@ -65,35 +96,42 @@ export default function Chatbot({
     fetchDocs(slug);
   }, [slug]);
 
-
   useEffect(() => {
     const key = `dockly_session_${slug}`;
-    const existing = localStorage.getItem(key);
-    if (existing) {
-      sessionIdRef.current = existing;
-    } else {
-      const newId = crypto.randomUUID();
-      localStorage.setItem(key, newId);
-      sessionIdRef.current = newId;
-    }
-  }, []);
 
+    const existingSessionId = localStorage.getItem(key);
+
+    if (existingSessionId) {
+      sessionIdRef.current = existingSessionId;
+    } else {
+      const newSessionId = crypto.randomUUID();
+
+      localStorage.setItem(key, newSessionId);
+
+      sessionIdRef.current = newSessionId;
+    }
+  }, [slug]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-
-  const appendWordToLastMessage = (word: string) => {
+  const appendWordToLastMessage = (chunk: string) => {
     setMessages((prev) => {
+      if (prev.length === 0) return prev;
+
       const updated = [...prev];
-      const lastMessage = { ...updated[updated.length - 1] };
-      lastMessage.content += word;
-      updated[updated.length - 1] = lastMessage;
+
+      const lastIndex = updated.length - 1;
+
+      updated[lastIndex] = {
+        ...updated[lastIndex],
+        content: updated[lastIndex].content + chunk,
+      };
+
       return updated;
     });
   };
-
 
   const finishStreaming = (sources: Message["sources"]) => {
     setMessages((prev) => {
@@ -105,7 +143,6 @@ export default function Chatbot({
       return updated;
     });
   };
-
 
   const sendMessage = async (text: string) => {
     if (!text.trim()) return;
@@ -127,7 +164,6 @@ export default function Chatbot({
     setInputValue("");
     setIsSending(true);
 
-
     const conversationHistory = messages
       .filter((msg) => !msg.isStreaming)
       .map((msg) => ({
@@ -144,36 +180,39 @@ export default function Chatbot({
       );
 
       if (!response.ok) {
+        appendWordToLastMessage(
+          "Sorry, I couldn't process your request. Please try again.",
+        );
+
         finishStreaming([]);
+
         return;
       }
       const reader = response.body!.getReader();
 
       const decoder = new TextDecoder();
 
-
       let buffer = "";
 
       let finalSources: Message["sources"] = [];
 
-      while (true) {
-        const { done, value } = await reader.read();
+      let streamFinished = false;
 
+      while (!streamFinished) {
+        const { done, value } = await reader.read();
 
         if (done) break;
 
         buffer += decoder.decode(value, { stream: true });
 
+        const events = buffer.split("\n\n");
 
+        buffer = events.pop() || "";
 
-        const lines = buffer.split("\n\n");
+        for (const event of events) {
+          if (!event.startsWith("data: ")) continue;
 
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-
-          const jsonStr = line.slice(6);
+          const jsonStr = event.slice(6);
 
           try {
             const parsed = JSON.parse(jsonStr);
@@ -181,14 +220,15 @@ export default function Chatbot({
             if (parsed.type === "chunk") {
               appendWordToLastMessage(parsed.content);
             } else if (parsed.type === "sources") {
-              finalSources = parsed.sources;
+              finalSources = normalizeSources(parsed.sources);
             } else if (parsed.type === "error") {
               appendWordToLastMessage(parsed.content);
             } else if (parsed.type === "done") {
+              streamFinished = true;
               break;
             }
-          } catch (parseError) {
-            console.error("Failed to parse SSE line:", jsonStr);
+          } catch {
+            console.error("Failed to parse SSE event:", jsonStr);
           }
         }
       }
@@ -196,6 +236,11 @@ export default function Chatbot({
       finishStreaming(finalSources);
     } catch (error) {
       console.error("Streaming error:", error);
+
+      appendWordToLastMessage(
+        "Sorry, the connection was interrupted. Please try again.",
+      );
+
       finishStreaming([]);
     } finally {
       setIsSending(false);
@@ -344,7 +389,9 @@ export default function Chatbot({
                             key={idx}
                             className="bg-surface-container-highest px-xs py-0.5 rounded border border-outline-variant"
                           >
-                            📄 {source.filename} (Pg. {source.pageNumber})
+                            📄 {source.filename} (
+                            {source.pages?.length === 1 ? "Page" : "Pages"}
+                            : {source.pages?.join(", ")})
                           </span>
                         ))}
                       </div>
@@ -373,8 +420,20 @@ export default function Chatbot({
               type="text"
             />
             <button
+              disabled={isSending || !inputValue.trim()}
               aria-label="Send message"
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-secondary text-on-secondary hover:bg-secondary-container transition-colors focus:outline-none focus:ring-2 focus:ring-secondary focus:ring-offset-2"
+              className="
+  absolute right-2 top-1/2 -translate-y-1/2
+  w-10 h-10
+  flex items-center justify-center
+  rounded-full
+  bg-secondary
+  text-on-secondary
+  hover:bg-secondary-container
+  disabled:opacity-50
+  disabled:cursor-not-allowed
+  transition-colors
+"
               type="submit"
             >
               <span

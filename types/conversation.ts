@@ -26,18 +26,18 @@ export interface ConversationsResponse {
     pagination: Pagination;
   };
 }
-
-export interface Source {
-  documentId: string
-  filename: string
-  pages: number[]      
+export interface SourceReference {
+  filename: string;
+  pages?: number[];
+  pageNumbers?: number[];
+  documentId?: string;
 }
 
 export interface Message {
   id: string
   role: "USER" | "ASSISTANT"
   content: string
-  sources: Source[]
+  sources: SourceReference[]
   createdAt: string
 }
 
