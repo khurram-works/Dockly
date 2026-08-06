@@ -7,10 +7,9 @@ import { sendChatMessageStream } from "@/api/auth";
 
 interface Chat {
   success: boolean;
-  id: string;
+  slug: string;
   chatbotName: string;
   welcomeMessage: string;
-  slug: string;
 }
 
 interface RawSource {
@@ -93,6 +92,9 @@ export default function Chatbot({
   };
 
   useEffect(() => {
+    setMessages([]);
+    setInputValue("");
+    setIsSending(false);
     fetchDocs(slug);
   }, [slug]);
 
@@ -154,27 +156,29 @@ export default function Chatbot({
       role: "user",
       content: text,
     };
+    
     const aiMessage: Message = {
       id: crypto.randomUUID(),
       role: "assistant",
       content: "",
       isStreaming: true,
     };
+
     setMessages((prev) => [...prev, userMessage, aiMessage]);
     setInputValue("");
     setIsSending(true);
 
-    const conversationHistory = messages
-      .filter((msg) => !msg.isStreaming)
-      .map((msg) => ({
-        role: msg.role,
-        content: msg.content,
-      }));
+    const conversationHistory = [
+      ...messages
+        .filter((msg) => !msg.isStreaming)
+        .map((msg) => ({ role: msg.role, content: msg.content })),
+      { role: userMessage.role, content: userMessage.content },
+    ];
 
     try {
       const response = await sendChatMessageStream(
         text,
-        botInfo.id,
+        slug,
         sessionIdRef.current,
         conversationHistory,
       );
@@ -384,14 +388,14 @@ export default function Chatbot({
                     msg.sources &&
                     msg.sources.length > 0 && (
                       <div className="text-xs text-on-surface-variant mt-sm pt-xs border-t border-outline-variant flex flex-wrap gap-xs">
-                        {msg.sources.map((source, idx) => (
+                        {msg.sources.map((source) => (
                           <span
-                            key={idx}
+                            key={`${source.documentId}-${source.pages?.join(",")}`}
                             className="bg-surface-container-highest px-xs py-0.5 rounded border border-outline-variant"
                           >
                             📄 {source.filename} (
-                            {source.pages?.length === 1 ? "Page" : "Pages"}
-                            : {source.pages?.join(", ")})
+                            {source.pages?.length === 1 ? "Page" : "Pages"}:{" "}
+                            {source.pages?.join(", ")})
                           </span>
                         ))}
                       </div>

@@ -93,7 +93,7 @@ export async function comp_chatbot_info(slug: string) {
 
 export async function sendChatMessageStream(
   question: string,
-  companyId: string,
+  slug: string,
   sessionId: string,
   conversationHistory: { role: string; content: string }[],
 ): Promise<Response> {
@@ -102,7 +102,7 @@ export async function sendChatMessageStream(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       question,
-      companyId,
+      slug,
       sessionId,
       conversationHistory,
     }),
