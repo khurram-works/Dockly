@@ -2,14 +2,14 @@ interface DocumentActivity {
   type: 'document';
   icon: string;
   text: string;
-  updatedAt: string;
+  createdAt: string;
 }
 
 interface ConversationActivity {
   type: 'conversation';
   icon: string;
   text: string;
-  updatedAt: string;
+  createdAt: string;
 }
 
 export type ActivityFeedItem = DocumentActivity | ConversationActivity;
